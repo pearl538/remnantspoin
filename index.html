@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Player XP & Currency System</title>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #eef2f7;
+  padding: 20px;
+}
+
+h1 { text-align: center; }
+
+.card {
+  background: #fff;
+  padding: 15px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+}
+
+input {
+  padding: 6px;
+  margin: 3px 0;
+  width: 100%;
+}
+
+button {
+  padding: 6px 10px;
+  margin: 2px;
+  cursor: pointer;
+  border: none;
+  border-radius: 4px;
+}
+
+.add { background: #4CAF50; color: white; }
+.xp { background: #2196F3; color: white; }
+.minus { background: #FF9800; color: white; }
+.del { background: #f44336; color: white; }
+
+ table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+
+th, td {
+  border: 1px solid #ddd;
+  padding: 8px;
+  text-align: center;
+}
+
+th {
+  background: #2196F3;
+  color: white;
+}
+</style>
+</head>
+<body>
+
+<h1>Admin Panel - Player XP & Currency</h1>
+
+<div class="card">
+  <h3>Tambah Player</h3>
+  <input type="text" id="playerId" placeholder="ID Player">
+  <input type="text" id="playerName" placeholder="Nama Player">
+  <button class="add" onclick="addPlayer()">Tambah Player</button>
+</div>
+
+<div class="card">
+  <h3>Daftar Player</h3>
+  <input type="text" id="searchId" placeholder="Cari Player berdasarkan ID" oninput="renderPlayers()">
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Nama</th>
+        <th>Level</th>
+        <th>XP</th>
+        <th>Poin Reguler</th>
+        <th>Poin Lelang</th>
+        <th>Kontrol</th>
+        <th>Aksi</th>
+      </tr>
+    </thead>
+    <tbody id="playerList"></tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3>Leaderboard (Top Level & XP)</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Peringkat</th>
+        <th>ID</th>
+        <th>Nama</th>
+        <th>Level</th>
+        <th>XP</th>
+        <th>Poin Reguler</th>
+        <th>Poin Lelang</th>
+      </tr>
+    </thead>
+    <tbody id="leaderboard"></tbody>
+  </table>
+</div>
+
+<script>
+// ======================
+// DATA & UTILITIES
+// ======================
+let players = JSON.parse(localStorage.getItem('players')) || [];
+
+function xpNeeded(level) {
+  return 100 + (level * 50);
+}
+
+function saveData() {
+  localStorage.setItem('players', JSON.stringify(players));
+}
+
+// ======================
+// CRUD PLAYER
+// ======================
+function addPlayer() {
+  const idInput = document.getElementById('playerId');
+  const nameInput = document.getElementById('playerName');
+
+  const id = String(idInput.value).trim();
+  const name = String(nameInput.value).trim();
+
+  if (!id || !name) {
+    alert('ID dan Nama wajib diisi!');
+    return;
+  }
+
+  if (players.some(p => String(p.id) === id)) {
+    alert('ID sudah digunakan!');
+    return;
+  }
+
+  players.push({
+    id: id,            // selalu simpan sebagai string
+    name: name,
+    level: 1,
+    xp: 0,
+    regularPoint: 0,
+    auctionPoint: 0
+  });
+
+  idInput.value = '';
+  nameInput.value = '';
+
+  saveData();
+  renderPlayers();
+  renderLeaderboard();
+}
+
+function deletePlayer(index) {
+  if (confirm('Hapus player ini?')) {
+    players.splice(index, 1);
+    saveData();
+    renderPlayers();
+    renderLeaderboard();
+  }
+}
+
+// ======================
+// XP & CURRENCY
+// ======================
+function changeXP(index, amount) {
+  const p = players[index];
+  if (!p || isNaN(amount)) return;
+
+  p.xp += amount;
+  if (p.xp < 0) p.xp = 0;
+
+  while (p.xp >= xpNeeded(p.level) && p.level < 100) {
+    p.xp -= xpNeeded(p.level);
+    p.level++;
+  }
+
+  while (p.xp === 0 && p.level > 1) {
+    p.level--;
+  }
+
+  saveData();
+  renderPlayers();
+  renderLeaderboard();
+}
+
+function changeCurrency(index, type, amount) {
+  const p = players[index];
+  if (!p || isNaN(amount)) return;
+
+  if (type === 'regular') {
+    p.regularPoint = Math.max(0, p.regularPoint + amount);
+  }
+
+  if (type === 'auction') {
+    p.auctionPoint = Math.max(0, p.auctionPoint + amount);
+  }
+
+  saveData();
+  renderPlayers();
+  renderLeaderboard();
+}
+
+// ======================
+// RENDERING
+// ======================
+function renderLeaderboard() {
+  const board = document.getElementById('leaderboard');
+  board.innerHTML = '';
+
+  const sorted = [...players].sort((a, b) => {
+    if (b.level !== a.level) return b.level - a.level;
+    return b.xp - a.xp;
+  });
+
+  sorted.forEach((p, i) => {
+    board.innerHTML += `
+      <tr>
+        <td>${i + 1}</td>
+        <td>${p.id}</td>
+        <td>${p.name}</td>
+        <td>${p.level}</td>
+        <td>${p.xp}</td>
+        <td>${p.regularPoint}</td>
+        <td>${p.auctionPoint}</td>
+      </tr>
+    `;
+  });
+}
+
+function renderPlayers() {
+  // Normalisasi data lama agar aman
+  players = players.map(p => ({
+    ...p,
+    id: String(p.id),
+    name: p.name || '(Tanpa Nama)'
+  }));
+
+  const keyword = String(document.getElementById('searchId').value || '').toLowerCase();
+  const list = document.getElementById('playerList');
+  list.innerHTML = '';
+
+  players
+    .filter(p => String(p.id).toLowerCase().includes(keyword))
+    .forEach((p, i) => {
+      list.innerHTML += `
+        <tr>
+          <td>${p.id}</td>
+          <td>${p.name}</td>
+          <td>${p.level}</td>
+          <td>${p.xp} / ${xpNeeded(p.level)}</td>
+          <td>${p.regularPoint}</td>
+          <td>${p.auctionPoint}</td>
+          <td>
+            <input type="number" id="val${i}" placeholder="Jumlah">
+            <button class="xp" onclick="changeXP(${i}, Number(document.getElementById('val${i}').value))">+XP</button>
+            <button class="minus" onclick="changeXP(${i}, -Number(document.getElementById('val${i}').value))">-XP</button><br>
+            <button class="xp" onclick="changeCurrency(${i}, 'regular', Number(document.getElementById('val${i}').value))">+Reg</button>
+            <button class="minus" onclick="changeCurrency(${i}, 'regular', -Number(document.getElementById('val${i}').value))">-Reg</button><br>
+            <button class="xp" onclick="changeCurrency(${i}, 'auction', Number(document.getElementById('val${i}').value))">+Lelang</button>
+            <button class="minus" onclick="changeCurrency(${i}, 'auction', -Number(document.getElementById('val${i}').value))">-Lelang</button>
+          </td>
+          <td>
+            <button class="del" onclick="deletePlayer(${i})">Hapus</button>
+          </td>
+        </tr>
+      `;
+    });
+}
+
+// ======================
+// BASIC RUNTIME TESTS
+// ======================
+(function runBasicTests(){
+  console.assert(typeof xpNeeded(1) === 'number', 'xpNeeded harus mengembalikan number');
+  console.assert(String(123).toLowerCase() === '123', 'ID numerik harus aman di toLowerCase');
+})();
+
+// Initial render
+renderPlayers();
+renderLeaderboard();
+</script>
+
+</body>
+</html>
